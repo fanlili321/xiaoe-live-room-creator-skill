@@ -1,0 +1,6 @@
+# 运行记录（截图、浏览器返回结果）和本机状态，不进仓库
+runs/
+state/*
+!state/.gitkeep
+.DS_Store
+__pycache__/
