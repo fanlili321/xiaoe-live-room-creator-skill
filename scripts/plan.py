@@ -114,17 +114,14 @@ def main():
             skipped.append({**o, "reason": f"期数不连续：应先建第{expect}期，本份是第{o['outline_issue']}期，暂不建"}); break
         if not slots:
             skipped.append({**o, "reason": "排期表里没有下一个可用场次"}); break
-        # 用户规则：周一/周二执行 → 建本周二直播；周四/周五执行 → 建本周五直播。没到日子就安静等待。
+        # 用户规则（2026-12-01）：只在周一、周四执行。周一建本周二的直播，周四建本周五的直播（提前一天准备）。
         td = datetime.date.today(); wdi = td.weekday()
         nxt = slots[0]["date"]
         if nxt < td.isoformat():
             skipped.append({**o, "reason": f"排期表下一场 {nxt} 已经过了，需要人工确认", "warn": True}); break
-        if wdi in (0, 1, 3, 4):
-            target = (td + datetime.timedelta(days=(1 if wdi in (0, 1) else 4) - wdi)).isoformat()
-        else:
-            target = None
+        target = (td + datetime.timedelta(days=1)).isoformat() if wdi in (0, 3) else None
         if nxt != target:
-            skipped.append({**o, "reason": f"未到建立时间：下一场是 {nxt}，周一/二建周二、周四/五建周五，到时自动建", "wait": True}); break
+            skipped.append({**o, "reason": f"未到建立时间：下一场是 {nxt}，只在周一建周二、周四建周五", "wait": True}); break
         slot = slots.pop(0)
         y, mo, dd = map(int, slot["date"].split("-"))
         wd = "周" + WEEK[datetime.date(y, mo, dd).weekday()]

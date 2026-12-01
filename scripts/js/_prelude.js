@@ -30,6 +30,7 @@ function mgmtPage() {
 // 读列表第一页（按开始时间倒序）的名称+开始时间。名称表和操作表是两张固定列表格，按行序对齐。
 async function readList(p, size) {
   await p.goto(LIST_URL, {waitUntil: "domcontentloaded"});
+  await p.reload({waitUntil: "domcontentloaded"});   // 清掉上次的筛选条件和残留弹窗
   await p.waitForFunction(() => /共\s*\d+\s*条/.test(document.body.innerText) && document.querySelectorAll(".sense-icon-more").length > 0, null, {timeout: 30000});
   await p.waitForTimeout(1200);
   await dismissPrompts(p);

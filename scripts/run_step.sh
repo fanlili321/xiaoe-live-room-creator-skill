@@ -15,6 +15,7 @@ case "$STEP" in
       echo "SAFETY: $RID_ROOM 不是 find_copy 确认过的模板副本，拒绝执行 $STEP" >&2; exit 3; fi ;;
   *) echo "SAFETY: 未知步骤 $STEP，拒绝执行" >&2; exit 3 ;;
 esac
+source "$DIR/tab.sh"; claim_xiaoe_tab
 TMP=$(mktemp -t xe_step).js
 { echo "const ARGS = $ARGS;"; cat "$DIR/js/_prelude.js" "$DIR/js/$STEP.js"; } > "$TMP"
 RC=0; OUT=$(~/.local/bin/tabbit-cli nodejs --task "小鹅通直播间" --request-id "$RID" --timeout-ms 150000 < "$TMP" 2>&1) || RC=$?

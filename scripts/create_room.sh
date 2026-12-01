@@ -26,6 +26,7 @@ JS="$OUT/create_all.js"
   step L1 list_rooms '{}'
   echo 'return {stage: "done", roomId: F.newId, before: L0, after: L1, verify: V, materials: M, assist: A};'
 } > "$JS"
+source "$S/tab.sh"; claim_xiaoe_tab
 RC=0; ~/.local/bin/tabbit-cli nodejs --task "小鹅通直播间" --request-id "create-$ISSUE-$T" --timeout-ms 600000 < "$JS" > "$OUT/result.json" 2>&1 || RC=$?
 ~/.local/bin/tabbit-cli finish --task "小鹅通直播间" >/dev/null 2>&1 || true
 python3 - "$OUT" "$NAME" "$INTRO" "$DATE" "$ASSIST" "$ALLOW" "$ISSUE" "$OUTLINE" "$S" <<'PY'
