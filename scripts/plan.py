@@ -3,7 +3,8 @@
 
 用法:
   plan.py <rooms.json>            # rooms.json = run_step.sh list_rooms 的输出
-  plan.py --mark <doc_token> <issue> <room_id>   # 建好后记账
+  plan.py --mark <doc_token> <issue> <room_id>   # 建好后记账（同时记下「今天已完成」）
+  plan.py --today-done                          # 只看本地标记，不联网：今天的直播间已建好就输出 DONE
 输出 JSON: {"todo": [...], "skipped": [...]}
 """
 import json, re, subprocess, sys, datetime, pathlib
@@ -79,12 +80,32 @@ def schedule():
     return sorted(slots, key=lambda s: s["date"])
 
 
+DONE_FILE = STATE.parent / "done_dates.txt"
+
+
+def mark_today_done(note):
+    """记下「今天的任务已完成」：同一天后面每 15 分钟的运行直接结束，不再读飞书、不开浏览器。"""
+    STATE.parent.mkdir(exist_ok=True)
+    today = datetime.date.today().isoformat()
+    lines = DONE_FILE.read_text().splitlines() if DONE_FILE.exists() else []
+    if not any(l.startswith(today) for l in lines):
+        with open(DONE_FILE, "a") as f:
+            f.write(f"{today} {note}\n")
+
+
 def main():
+    if sys.argv[1:2] == ["--today-done"]:
+        today = datetime.date.today().isoformat()
+        lines = DONE_FILE.read_text().splitlines() if DONE_FILE.exists() else []
+        hit = [l for l in lines if l.startswith(today)]
+        print(("DONE " + hit[0]) if hit else "NOT_DONE")
+        return
     if sys.argv[1:2] == ["--mark"]:
         s = load_state()
         tok, issue, room = sys.argv[2], sys.argv[3], sys.argv[4]
         s["processed"][tok] = {"issue": int(issue), "room_id": room, "at": datetime.datetime.now().isoformat(timespec="seconds")}
         save_state(s)
+        mark_today_done(f"第{issue}期已建好 {room}")
         print("marked")
         return
 
@@ -102,6 +123,10 @@ def main():
     done_tokens = {t for t, v in state["processed"].items() if v.get("room_id")}
     todo, skipped = [], []
     today = datetime.date.today().isoformat()
+    # 今天（周一/周四）要准备的明天那场直播已经在小鹅通里了（无论是本流程建的还是人工建的）：今天的任务结束
+    td0 = datetime.date.today()
+    if td0.weekday() in (0, 3) and last_start >= (td0 + datetime.timedelta(days=1)).isoformat():
+        mark_today_done(f"明天（{(td0 + datetime.timedelta(days=1)).isoformat()}）的直播间已存在")
     slots = [s for s in schedule() if s["date"] > last_start]
     # 触发条件：文件名含「已确认」+ 期数是数字且大于小鹅通最新一期。历史大纲、「第4xx期」备用选题都不触发。
     cands = [o for o in confirmed_outlines() if o["outline_issue"] and o["outline_issue"] > last_issue]
