@@ -7,6 +7,16 @@ S="${0:A:h}"; T=$(date +%Y%m%d-%H%M%S)
 LOCK="$S/../state/create.lock"; mkdir -p "$S/../state"
 if ! mkdir "$LOCK" 2>/dev/null; then echo "已有一个建直播间流程在运行（$LOCK），本次不执行"; exit 4; fi
 trap 'rmdir "$LOCK" 2>/dev/null' EXIT
+# 一期只建一次（12-03 教训）：开建前当场重新读列表、重新算计划，本期必须正好在待建清单里、日期和名称一致，否则退出
+GATE="$S/../runs/gate-$1-$T.json"; mkdir -p "$S/../runs"
+"$S/run_step.sh" list_rooms '{}' "gate-$T" > "$GATE" 2>&1 || { echo "开建前读列表失败，已停止"; exit 5; }
+python3 "$S/plan.py" "$GATE" | python3 -c '
+import sys,json
+d=json.load(sys.stdin); issue,date,name=int(sys.argv[1]),sys.argv[2],sys.argv[3]
+ok=[t for t in d["todo"] if t["issue"]==issue and t["date"]==date and t["name"]==name and not t["warnings"]]
+if not ok:
+    print("SAFETY: 当场重新计算的待建清单里没有这一期（可能已经建过、正在建或条件不满足），不建。", json.dumps({"todo":[(t["issue"],t["date"]) for t in d["todo"]],"skipped":[x["reason"] for x in d["skipped"]]},ensure_ascii=False)); sys.exit(5)
+' "$1" "$2" "$3" || exit 5
 ISSUE="$1"; DATE="$2"; NAME="$3"; INTRO="$4"; ASSIST="$5"; OUTLINE="${6:?缺少本期大纲链接}"
 OUT="$S/../runs/$ISSUE-$T"; mkdir -p "$OUT"
 mkdir -p "$S/../state"; ALLOW="$S/../state/copied_ids.txt"; : > "$ALLOW"   # 一次性白名单：开始前清空

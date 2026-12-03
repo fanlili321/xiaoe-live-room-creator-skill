@@ -111,7 +111,8 @@ def main():
         if o["token"] in done_tokens:
             skipped.append({**o, "reason": "已建过（state 记录）"}); continue
         if o["title"] in titles:
-            skipped.append({**o, "reason": "小鹅通已有同名直播间"}); continue
+            # 列表里有同名直播间但没有完成记录：可能是建了一半，提醒用户人工检查（12-03 教训，不能沉默）
+            skipped.append({**o, "reason": "小鹅通已有同名直播间，但没有完成记录，可能建了一半，需要人工检查（不要再建）", "warn": True}); continue
         if o["outline_issue"] != expect:
             skipped.append({**o, "reason": f"期数不连续：应先建第{expect}期，本份是第{o['outline_issue']}期，暂不建"}); break
         if not slots:
