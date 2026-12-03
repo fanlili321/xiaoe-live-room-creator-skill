@@ -88,7 +88,9 @@ def main():
         print("marked")
         return
 
-    rooms = json.loads(pathlib.Path(sys.argv[1]).read_text())
+    raw = pathlib.Path(sys.argv[1]).read_text()
+    raw = raw[raw.index("{"):]            # 去掉 Tabbit 输出开头的 TABBIT_PLAYWRIGHT_INSTANCE=... 一行
+    rooms = json.loads(raw.split("\n")[0] if raw.count("\n{") == 0 and raw.strip().count("\n") > 0 and not raw.strip().endswith("}") else raw)
     rooms = rooms.get("result", {}).get("value", rooms).get("rows", rooms) if isinstance(rooms, dict) else rooms
     real = [r for r in rooms if not r["name"].startswith("AI建立直播间复制用")]
     issues = [int(m.group(1)) for r in real for m in [re.search(r"螺丝钉专属直播课第\s*(\d+)\s*期", r["name"])] if m]

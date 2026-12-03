@@ -1,6 +1,8 @@
 // 复制模板直播间。只点模板那一行「…」菜单里 data-auth-id=330 且文字等于「复制」的项。
 // 点完不做任何后续操作，只把页面状态返回，由下一步根据实际情况处理。
 const rows = await readList(page);
+// 防重复（2026-12-03 第492期建了两个的教训）：列表里已有本期同名直播间就停下
+if (ARGS.name && rows.some(r => r.name.replace(/\s+/g, "") === ARGS.name.replace(/\s+/g, ""))) throw new Error("SAFETY: 列表里已经有「" + ARGS.name + "」，不重复建，已停止");
 const idx = rows.findIndex(r => r.name.startsWith(TEMPLATE_PREFIX));
 if (idx < 0) throw new Error("列表第一页没找到模板直播间「" + TEMPLATE_PREFIX + "」，已停止");
 const before = rows.filter(r => r.name.startsWith(TEMPLATE_PREFIX)).length;

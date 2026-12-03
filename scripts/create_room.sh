@@ -3,6 +3,10 @@
 # 用法: create_room.sh <期数> <YYYY-MM-DD> '<直播名称>' '<直播简介>' '<小助手编号逗号分隔 如 6,8,3>' '<本期大纲链接>'
 set -e
 S="${0:A:h}"; T=$(date +%Y%m%d-%H%M%S)
+# 加锁：同一时间只允许一个建直播间流程（定时运行和手动运行撞车会重复建）
+LOCK="$S/../state/create.lock"; mkdir -p "$S/../state"
+if ! mkdir "$LOCK" 2>/dev/null; then echo "已有一个建直播间流程在运行（$LOCK），本次不执行"; exit 4; fi
+trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 ISSUE="$1"; DATE="$2"; NAME="$3"; INTRO="$4"; ASSIST="$5"; OUTLINE="${6:?缺少本期大纲链接}"
 OUT="$S/../runs/$ISSUE-$T"; mkdir -p "$OUT"
 mkdir -p "$S/../state"; ALLOW="$S/../state/copied_ids.txt"; : > "$ALLOW"   # 一次性白名单：开始前清空
@@ -14,7 +18,7 @@ JS="$OUT/create_all.js"
   cat "$S/js/_prelude.js"
   echo 'const P = ARGS;'
   step L0 list_rooms '{}'
-  step C copy_template '{}'
+  step C copy_template '{name: P.name}'
   step D copy_dialog '{date: P.date, save: true}'
   echo 'if (!D.saved) return {stage: "copy_dialog", L0, D};'
   step F new_form '{name: P.name, intro: P.intro, date: P.date, save: true}'

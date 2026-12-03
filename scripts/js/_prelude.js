@@ -73,7 +73,11 @@ async function readRolesFull(p) {
   if (await ex.count()) { await ex.last().click().catch(() => {}); await p.waitForTimeout(1200); }
   const t = await p.evaluate(() => document.body.innerText);
   const s = t.indexOf("添加用户成为主播");
-  return [...new Set((t.slice(s).match(/(螺丝钉小助手\d+号|银行螺丝钉)\n(主播|助理|嘉宾)/g) || []).map(x => x.replace("\n", "/")))].sort();
+  // 页面文字顺序有两种：「名字\n角色」（旧）和「角色\n名字」（2026-12-03 起），两种都认
+  const seg = t.slice(s);
+  const a = (seg.match(/(螺丝钉小助手\d+号|银行螺丝钉)\n(主播|助理|嘉宾)/g) || []).map(x => x.split("\n"));
+  const b = (seg.match(/(主播|助理|嘉宾)\n(螺丝钉小助手\d+号|银行螺丝钉)/g) || []).map(x => x.split("\n").reverse());
+  return [...new Set([...a, ...b].map(([n, r]) => `${n}/${r}`))].sort();
 }
 
 // 角色表里某人那一行的「标签设置」列：返回标签文字与铅笔图标坐标（表格是 div 结构，按同一水平位置匹配）

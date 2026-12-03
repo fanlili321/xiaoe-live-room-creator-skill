@@ -9,7 +9,7 @@ claim_xiaoe_tab() {
 import sys,json
 d=json.load(sys.stdin)
 for t in d.get("tasks",[]):
-    if t.get("taskName")=="小鹅通直播间" and t.get("ownedTabIds"): print(t["ownedTabIds"][0]); break' 2>/dev/null)
+    if t.get("taskName")=="小鹅通直播间" and t.get("ownedTabIds"): print(t["ownedTabIds"][0]); break' 2>/dev/null) || owned=""   # Tabbit 重启后任务不存在：当作没有已持有页面，继续往下接管
   [[ -n "$owned" ]] && return 0
   local ids
   ids=($("$TABBIT" diagnose 2>/dev/null | sed -n '/^{/,$p' | python3 -c '

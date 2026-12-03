@@ -27,7 +27,11 @@ out.basicCrop = clip1;
 await openRoleTab(page, ARGS.roomId);
 await expandRoles(page);
 const names = ["螺丝钉小助手1号", ...ARGS.assistants.map(n => `螺丝钉小助手${n}号`)];
-await page.getByText(names[0], {exact: true}).first().scrollIntoViewIfNeeded();
+await page.evaluate((n) => {   // 只滚动到看得见的那个（页面上还有隐藏的同名元素）
+  const own = e => [...e.childNodes].filter(x => x.nodeType === 3).map(x => x.textContent).join("").trim();
+  const el = [...document.querySelectorAll("*")].find(e => own(e) === n && e.offsetParent && e.getBoundingClientRect().width > 0);
+  if (el) el.scrollIntoView({block: "center"});
+}, names[0]);
 await page.waitForTimeout(500);
 const clip2 = await page.evaluate((names) => {
   const own = e => [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join("").trim();
@@ -40,7 +44,9 @@ const clip2 = await page.evaluate((names) => {
   const R = anc.getBoundingClientRect();
   const rowH = 62;
   const rows = els.map(e => { const b = e.getBoundingClientRect(); const cy = b.top + b.height / 2; return [Math.max(0, cy - rowH / 2 - R.top), Math.min(R.height, cy + rowH / 2 - R.top)]; });
-  const left = Math.max(0, els[0].getBoundingClientRect().left - 90 - R.left);
+  // 左边界取表头「用户」那一列（页面结构会变，不按名字元素定位）
+  const hdrU = [...anc.querySelectorAll("*")].find(e => e.offsetParent && own(e) === "用户");
+  const left = Math.max(0, (hdrU ? hdrU.getBoundingClientRect().left - 24 : els[0].getBoundingClientRect().left - 90) - R.left);
   const right = Math.min(R.width, hdrR.getBoundingClientRect().right - 16 - R.left);
   return {cssW: R.width, left, right, rows};
 }, names);
