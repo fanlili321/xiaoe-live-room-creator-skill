@@ -8,6 +8,8 @@ LOCK="$S/../state/create.lock"; mkdir -p "$S/../state"
 if ! mkdir "$LOCK" 2>/dev/null; then echo "已有一个建直播间流程在运行（$LOCK），本次不执行"; exit 4; fi
 trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 # 一期只建一次（12-03 教训）：开建前当场重新读列表、重新算计划，本期必须正好在待建清单里、日期和名称一致，否则退出
+# （PREFLIGHT_ONLY=1 只预检、保证不建，跳过这一步）
+if [[ -z "$PREFLIGHT_ONLY" ]]; then
 GATE="$S/../runs/gate-$1-$T.json"; mkdir -p "$S/../runs"
 "$S/run_step.sh" list_rooms '{}' "gate-$T" > "$GATE" 2>&1 || { echo "开建前读列表失败，已停止"; exit 5; }
 python3 "$S/plan.py" "$GATE" | python3 -c '
@@ -17,11 +19,63 @@ ok=[t for t in d["todo"] if t["issue"]==issue and t["date"]==date and t["name"]=
 if not ok:
     print("SAFETY: 当场重新计算的待建清单里没有这一期（可能已经建过、正在建或条件不满足），不建。", json.dumps({"todo":[(t["issue"],t["date"]) for t in d["todo"]],"skipped":[x["reason"] for x in d["skipped"]]},ensure_ascii=False)); sys.exit(5)
 ' "$1" "$2" "$3" || exit 5
+fi
 ISSUE="$1"; DATE="$2"; NAME="$3"; INTRO="$4"; ASSIST="$5"; OUTLINE="${6:?缺少本期大纲链接}"
 OUT="$S/../runs/$ISSUE-$T"; mkdir -p "$OUT"
 mkdir -p "$S/../state"; ALLOW="$S/../state/copied_ids.txt"; : > "$ALLOW"   # 一次性白名单：开始前清空
 ARGS=$(python3 -c 'import json,sys;print(json.dumps({"date":sys.argv[1],"name":sys.argv[2],"intro":sys.argv[3],"assistants":sys.argv[4].split(","),"outDir":sys.argv[5]},ensure_ascii=False))' "$DATE" "$NAME" "$INTRO" "$ASSIST" "$OUT")
 step() { echo "const $1 = await (async (ARGS) => {"; cat "$S/js/$2.js"; echo "})($3);"; }
+source "$S/tab.sh"; claim_xiaoe_tab
+
+# ===== 预检（12-03 教训：正式运行前先在真实页面上把整套流程演练一遍）=====
+# 除了最后「保存」，其余步骤都在模板上走一遍：复制→对话框→新建表单（填写回读但不保存，离开放弃）→
+# 读模板角色/标签/打赏→截图与小程序码→再读列表，总条数必须不变。任何一步不对就停，什么都不会建。
+PRE="$OUT/preflight"; mkdir -p "$PRE"
+PARGS=$(python3 -c 'import json,sys;print(json.dumps({"date":sys.argv[1],"name":sys.argv[2],"intro":sys.argv[3],"outDir":sys.argv[4]},ensure_ascii=False))' "$DATE" "$NAME" "$INTRO" "$PRE")
+{
+  echo "const ARGS = $PARGS;"
+  cat "$S/js/_prelude.js"
+  echo 'const P = ARGS;'
+  step L0 list_rooms '{}'
+  step C copy_template '{name: P.name}'
+  step D copy_dialog '{date: P.date, save: true}'
+  echo 'if (!D.saved) return {stage: "pre_copy_dialog", D};'
+  step F new_form '{name: P.name, intro: P.intro, date: P.date, save: false}'
+  cat <<'JSX'
+const formOk = F.reason === "预览";
+// 离开新建表单、放弃填写（不保存）。浏览器的「离开页面？」确认框选离开。
+page.on("dialog", d => d.type() === "beforeunload" ? d.accept() : d.dismiss());
+await page.goto(LIST_URL, {waitUntil: "domcontentloaded"});
+await page.reload({waitUntil: "domcontentloaded"});
+if (page.url().includes("/manage/new")) return {stage: "pre_leave_form", url: page.url()};
+if (!formOk) return {stage: "pre_new_form", F};
+JSX
+  step V verify_room '{roomId: TEMPLATE_ID}'
+  step M materials '{roomId: TEMPLATE_ID, outDir: P.outDir, assistants: []}'
+  step L1 list_rooms '{}'
+  echo 'return {stage: "done", before: L0.total, after: L1.total, form: F.st, verify: V, materials: M};'
+} > "$PRE/preflight.js"
+RC=0; ~/.local/bin/tabbit-cli nodejs --task "小鹅通直播间" --request-id "preflight-$ISSUE-$T" --timeout-ms 600000 < "$PRE/preflight.js" > "$PRE/result.json" 2>&1 || RC=$?
+python3 - "$PRE" "$S" <<'PY' || { ~/.local/bin/tabbit-cli finish --task "小鹅通直播间" >/dev/null 2>&1; echo "预检未通过，已停止，什么都没建"; exit 6; }
+import json,sys,subprocess
+pre,sdir=sys.argv[1:3]
+raw=open(f"{pre}/result.json").read(); raw=raw[raw.index("{"):]
+r=json.loads(raw).get("result",{}); v=r.get("value") or {}
+if "error" in r or v.get("stage")!="done":
+    print(json.dumps({"预检失败于":v.get("stage"),"error":(r.get("error") or "")[:800],"detail":v},ensure_ascii=False)[:2000]); sys.exit(1)
+ver=v["verify"]
+json.dump(v["materials"],open(f"{pre}/materials.json","w"),ensure_ascii=False)
+mk=subprocess.run(["python3",f"{sdir}/make_images.py",f"{pre}/materials.json",pre],capture_output=True,text=True)
+checks={"总条数不变":v["before"]==v["after"],
+ "模板角色读得出":sorted(ver["roles"])==sorted(["银行螺丝钉/主播","螺丝钉小助手1号/助理"]),
+ "标签读得出":ver["tags"].get("螺丝钉小助手1号")=="小助手",
+ "打赏读得出":ver["rewards"].get("螺丝钉小助手1号")=="关",
+ "截图和小程序码":mk.returncode==0 and bool(v["materials"].get("link"))}
+print("预检：", json.dumps(checks,ensure_ascii=False))
+sys.exit(0 if all(checks.values()) else 1)
+PY
+if [[ -n "$PREFLIGHT_ONLY" ]]; then ~/.local/bin/tabbit-cli finish --task "小鹅通直播间" >/dev/null 2>&1; echo "只预检：通过，未建任何东西"; exit 0; fi
+# ===== 预检通过，正式建 =====
 JS="$OUT/create_all.js"
 {
   echo "const ARGS = $ARGS;"
@@ -40,7 +94,6 @@ JS="$OUT/create_all.js"
   step L1 list_rooms '{}'
   echo 'return {stage: "done", roomId: F.newId, before: L0, after: L1, verify: V, materials: M, assist: A};'
 } > "$JS"
-source "$S/tab.sh"; claim_xiaoe_tab
 RC=0; ~/.local/bin/tabbit-cli nodejs --task "小鹅通直播间" --request-id "create-$ISSUE-$T" --timeout-ms 600000 < "$JS" > "$OUT/result.json" 2>&1 || RC=$?
 ~/.local/bin/tabbit-cli finish --task "小鹅通直播间" >/dev/null 2>&1 || true
 python3 - "$OUT" "$NAME" "$INTRO" "$DATE" "$ASSIST" "$ALLOW" "$ISSUE" "$OUTLINE" "$S" <<'PY'

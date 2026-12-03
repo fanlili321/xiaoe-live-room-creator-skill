@@ -69,6 +69,8 @@ async function _templateRowControls(p) {
 
 // 读角色列表：先点「展开」（只是展开折叠），再从整页文字中去重提取
 async function readRolesFull(p) {
+  // 角色表在「添加角色」按钮出现后还会再加载一会儿：等到真的出现角色再读（12-03 预检发现）
+  await p.waitForFunction(() => /(主播|助理|嘉宾)\n(螺丝钉小助手\d+号|银行螺丝钉)|(螺丝钉小助手\d+号|银行螺丝钉)\n(主播|助理|嘉宾)/.test(document.body.innerText), null, {timeout: 20000}).catch(() => {});
   const ex = p.getByText("展开", {exact: true});
   if (await ex.count()) { await ex.last().click().catch(() => {}); await p.waitForTimeout(1200); }
   const t = await p.evaluate(() => document.body.innerText);
